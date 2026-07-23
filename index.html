@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Наши Вечера — Онлайн Кинотеатр</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://kinobox.in/kinobox.min.js"></script>
+  <style>
+    :root {
+      --bg-color: #0b0914;
+      --card-bg: #161224;
+      --accent: #8b5cf6;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      padding: 16px;
+      padding-bottom: 50px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .logo {
+      font-size: 20px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #a78bfa, #ec4899);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Строка поиска */
+    .search-container {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid #2e2640;
+      background-color: var(--card-bg);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-search {
+      padding: 12px 20px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), #6366f1);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Блок плеера */
+    .player-section {
+      display: none;
+      margin-bottom: 28px;
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 12px;
+      border: 1px solid #2e2640;
+    }
+
+    .player-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #a78bfa;
+    }
+
+    .kinobox_player {
+      width: 100%;
+      min-height: 300px;
+      background-color: #000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    /* Секции и карточки */
+    .section-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 20px 0 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cards-scroll {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+
+    .cards-scroll::-webkit-scrollbar { display: none; }
+
+    .card {
+      min-width: 130px;
+      max-width: 130px;
+      background: var(--card-bg);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s;
+      flex-shrink: 0;
+    }
+
+    .card:active {
+      transform: scale(0.96);
+    }
+
+    .card-poster {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      background-color: #2e2640;
+    }
+
+    .card-info {
+      padding: 8px;
+    }
+
+    .card-name {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-badge {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .empty-history {
+      font-size: 13px;
+      color: var(--text-muted);
+      padding: 12px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">🍿 НАШИ ВЕЧЕРА</div>
+  </header>
+
+  <div class="search-container">
+    <input type="text" id="movieInput" placeholder="Введите название фильма или сериала...">
+    <button class="btn-search" onclick="searchAndPlay()">Искать</button>
+  </div>
+
+  <div class="player-section" id="playerSection">
+    <div class="player-title" id="activeMovieTitle">Воспроизведение</div>
+    <div class="kinobox_player"></div>
+  </div>
+
+  <div class="section-title">⏱️ Вы смотрели</div>
+  <div class="cards-scroll" id="historyList">
+    <div class="empty-history">История пуста. Выберите фильм ниже или найдите через поиск!</div>
+  </div>
+
+  <div class="section-title">🔥 Популярно в России</div>
+  <div class="cards-scroll" id="popularRu"></div>
+
+  <div class="section-title">🌍 Мировые хиты (1080p / EN / RU)</div>
+  <div class="cards-scroll" id="popularWorld"></div>
+
+  <script>
+    // Инициализация Telegram Mini App
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
+    // Твой токен Kinobox
+    const KINOBOX_TOKEN = 'ec7d4cd2867843488b997735f8e485e7';
+
+    // Подборка фильмов с точными ID
+    const ruCatalog = [
+      { name: "Фишер", kpId: 5047468, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_5047468.jpg" },
+      { name: "Слово пацана", kpId: 5302322, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_5302322.jpg" },
+      { name: "Трудные подростки", kpId: 1309830, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_1309830.jpg" },
+      { name: "Мажор", kpId: 821812, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_821812.jpg" },
+      { name: "Вампиры средней полосы", kpId: 1227962, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_1227962.jpg" }
+    ];
+
+    const worldCatalog = [
+      { name: "Уэнсдэй", kpId: 1449287, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_1449287.jpg" },
+      { name: "Игра в кальмара", kpId: 1303370, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_1303370.jpg" },
+      { name: "Интерстеллар", kpId: 258687, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_258687.jpg" },
+      { name: "Очень странные дела", kpId: 915196, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_915196.jpg" },
+      { name: "Одни из нас", kpId: 1352056, poster: "https://st.kp.yandex.net/images/film_iphone/iphone360_1352056.jpg" }
+    ];
+
+    // Отрисовка каталога
+    function renderCatalog(items, containerId) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = items.map(item => `
+        <div class="card" onclick="playMovie('${item.name}', ${item.kpId})">
+          <img class="card-poster" src="${item.poster}" alt="${item.name}">
+          <div class="card-info">
+            <div class="card-name">${item.name}</div>
+            <div class="card-badge">1080p • RU / EN</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    renderCatalog(ruCatalog, 'popularRu');
+    renderCatalog(worldCatalog, 'popularWorld');
+    loadHistory();
+
+    // Запуск через поиск
+    function searchAndPlay() {
+      const query = document.getElementById('movieInput').value.trim();
+      if (!query) return;
+      playMovie(query, null);
+    }
+
+    // Запуск плеера
+    function playMovie(title, kpId) {
+      document.getElementById('activeMovieTitle').innerText = '🎬 ' + title;
+      const playerSection = document.getElementById('playerSection');
+      playerSection.style.display = 'block';
+      playerSection.scrollIntoView({ behavior: 'smooth' });
+
+      // Очистка предыдущего плеера
+      document.querySelector('.kinobox_player').innerHTML = '';
+
+      const searchParams = kpId ? { kinopoisk: kpId } : { title: title };
+
+      new Kinobox('.kinobox_player', {
+        search: searchParams,
+        token: KINOBOX_TOKEN,
+        menu: {
+          enable: true,
+          default: 'menu'
+        },
+        players: {
+          alloha: { enable: true },
+          kodik: { enable: true },
+          vcdn: { enable: true },
+          collaps: { enable: true },
+          hdrezka: { enable: true },
+          voidboost: { enable: true }
+        }
+      }).init();
+
+      saveToHistory(title, kpId);
+    }
+
+    // Сохранение в историю
+    function saveToHistory(title, kpId) {
+      let history = JSON.parse(localStorage.getItem('cinema_history') || '[]');
+      history = history.filter(item => item.title !== title);
+      history.unshift({ title: title, kpId: kpId });
+      if (history.length > 10) history.pop();
+      localStorage.setItem('cinema_history', JSON.stringify(history));
+      loadHistory();
+    }
+
+    // Загрузка истории
+    function loadHistory() {
+      const history = JSON.parse(localStorage.getItem('cinema_history') || '[]');
+      const container = document.getElementById('historyList');
+      
+      if (history.length === 0) {
+        container.innerHTML = '<div class="empty-history">История пуста. Выберите фильм ниже или найдите через поиск!</div>';
+        return;
+      }
+
+      container.innerHTML = history.map(item => `
+        <div class="card" onclick="playMovie('${item.title}', ${item.kpId || 'null'})">
+          <div style="width:100%; height:180px; background:#231c36; display:flex; align-items:center; justify-content:center; font-size:32px;">🎬</div>
+          <div class="card-info">
+            <div class="card-name">${item.title}</div>
+            <div class="card-badge">Продолжить</div>
+          </div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
