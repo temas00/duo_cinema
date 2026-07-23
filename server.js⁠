@@ -1,0 +1,67 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const TelegramBot = require('node-telegram-bot-api');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
+
+app.use(express.static('public'));
+
+const BOT_TOKEN = process.env.BOT_TOKEN;
+const RENDER_URL = process.env.RENDER_EXTERNAL_URL;
+
+if (BOT_TOKEN) {
+  const bot = new TelegramBot(BOT_TOKEN, { polling: true });
+
+  bot.onText(/\/start/, (msg) => {
+    bot.sendMessage(msg.chat.id, '🍿 Привет! Готовы смотреть кино вместе?', {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🎬 Открыть кинотеатр", web_app: { url: RENDER_URL } }]
+        ]
+      }
+    });
+  });
+}
+
+let roomState = {
+  currentVideo: '',
+  season: 1,
+  episode: 1,
+  currentTime: 0,
+  isPlaying: false,
+  watchedHistory: []
+};
+
+io.on('connection', (socket) => {
+  socket.emit('sync-state', roomState);
+
+  socket.on('player-control', (data) => {
+    roomState.currentTime = data.currentTime;
+    roomState.isPlaying = data.isPlaying;
+    socket.broadcast.emit('player-control', data);
+  });
+
+  socket.on('change-media', (data) => {
+    roomState.currentVideo = data.url;
+    roomState.season = data.season || 1;
+    roomState.episode = data.episode || 1;
+    
+    roomState.watchedHistory.push({
+      title: data.title || 'Фильм/Сериал',
+      season: roomState.season,
+      episode: roomState.episode,
+      rating: data.rating || '8.5',
+      date: new Date().toLocaleDateString()
+    });
+
+    io.emit('media-changed', roomState);
+  });
+});
+
+const PORT = process.env.PORT || 10000;
+server.listen(PORT, () => {
+  console.log(`Кинотеатр запущен на порту ${PORT}`);
+});
