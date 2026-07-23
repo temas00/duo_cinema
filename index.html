@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Kinopoisk Duo</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg-main: #0b0712;
+      --bg-card: #15102a;
+      --accent-violet: #7c3aed;
+      --accent-glow: #a78bfa;
+      --text-white: #ffffff;
+      --text-gray: #9ca3af;
+      --gold-rating: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-white);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 0 16px 24px 16px;
+    }
+
+    /* Шапка в стиле Кинопоиска */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 0;
+      border-bottom: 1px solid rgba(124, 58, 237, 0.15);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-logo {
+      background: linear-gradient(135deg, var(--accent-violet), var(--accent-glow));
+      color: #fff;
+      font-weight: 900;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      letter-spacing: 1px;
+    }
+
+    .brand-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      background: linear-gradient(to right, #fff, var(--text-gray));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Главный плеер */
+    .player-section {
+      margin-top: 16px;
+    }
+
+    .player-wrapper {
+      position: relative;
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px rgba(124, 58, 237, 0.2);
+      border: 1px solid rgba(124, 58, 237, 0.3);
+    }
+
+    video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: block;
+    }
+
+    .sync-badge {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--bg-card);
+      font-size: 0.8rem;
+      color: var(--text-gray);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #10b981;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    /* Форма ввода (Пульт управления) */
+    .control-panel {
+      background: var(--bg-card);
+      border-radius: 16px;
+      padding: 16px;
+      margin-top: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--accent-glow);
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    input {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(124, 58, 237, 0.2);
+      padding: 12px 14px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus {
+      border-color: var(--accent-violet);
+    }
+
+    .episode-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-play {
+      background: linear-gradient(135deg, var(--accent-violet), #5b21b6);
+      color: #fff;
+      border: none;
+      padding: 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+      transition: transform 0.1s;
+    }
+
+    .btn-play:active {
+      transform: scale(0.98);
+    }
+
+    /* Раздел истории / Фильмотека */
+    .section-header {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 24px 0 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .history-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .movie-card {
+      display: flex;
+      align-items: center;
+      background: var(--bg-card);
+      border-radius: 12px;
+      padding: 10px 12px;
+      gap: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.03);
+    }
+
+    .movie-poster-placeholder {
+      width: 44px;
+      height: 60px;
+      background: linear-gradient(135deg, #2e1065, #1e1b4b);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    .movie-details {
+      flex-grow: 1;
+    }
+
+    .movie-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+
+    .movie-meta {
+      font-size: 0.75rem;
+      color: var(--text-gray);
+    }
+
+    .rating-tag {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--gold-rating);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Шапка -->
+  <div class="header">
+    <div class="brand">
+      <span class="brand-logo">ПОИСК</span>
+      <span class="brand-title">DUO</span>
+    </div>
+    <span style="font-size: 0.8rem; color: var(--text-gray);">Для двоих 💜</span>
+  </div>
+
+  <!-- Главный плеер -->
+  <div class="player-section">
+    <div class="player-wrapper">
+      <video id="videoPlayer" controls poster="https://via.placeholder.com/800x450/15102a/8b5cf6?text=Выберите+фильм"></video>
+      <div class="sync-badge">
+        <span id="mediaTitle">Выберите фильм или сериал</span>
+        <span><span class="status-dot"></span>Синхронно</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Пульт выбора видео -->
+  <div class="control-panel">
+    <div class="panel-title">🎬 Что смотрим сегодня?</div>
+    <div class="input-group">
+      <input type="text" id="videoTitle" placeholder="Название фильма или сериала">
+      <input type="text" id="videoUrl" placeholder="Прямая ссылка на MP4/HLS видео">
+      
+      <div class="episode-inputs">
+        <input type="number" id="seasonNum" placeholder="Сезон" value="1">
+        <input type="number" id="episodeNum" placeholder="Серия" value="1">
+        <input type="text" id="ratingInput" placeholder="Оценка" value="9.0">
+      </div>
+
+      <button class="btn-play" onclick="changeVideo()">▶ Включить на двух экранах</button>
+    </div>
+  </div>
+
+  <!-- История просмотров -->
+  <div class="section-header">
+    <span>Просмотрено вместе</span>
+    <span style="font-size: 0.8rem; color: var(--accent-glow);" id="historyCount">0 тайтлов</span>
+  </div>
+
+  <div class="history-grid" id="history">
+    <!-- Сюда динамически подгружаются просмотренные фильмы -->
+  </div>
+
+  <script>
+    const socket = io();
+    const video = document.getElementById('videoPlayer');
+    let isRemoteAction = false;
+
+    // Синхронизация при входе
+    socket.on('sync-state', (state) => {
+      if (state.currentVideo) {
+        video.src = state.currentVideo;
+        video.currentTime = state.currentTime;
+        updateMediaMeta(state.title, state.season, state.episode);
+      }
+      renderHistory(state.watchedHistory || []);
+    });
+
+    // Управление плеером от второго человека
+    socket.on('player-control', (data) => {
+      isRemoteAction = true;
+      if (Math.abs(video.currentTime - data.currentTime) > 1.5) {
+        video.currentTime = data.currentTime;
+      }
+      if (data.isPlaying && video.paused) video.play();
+      if (!data.isPlaying && !video.paused) video.pause();
+      isRemoteAction = false;
+    });
+
+    // Смена фильма
+    socket.on('media-changed', (state) => {
+      video.src = state.currentVideo;
+      updateMediaMeta(state.title, state.season, state.episode);
+      renderHistory(state.watchedHistory || []);
+    });
+
+    // События плеера
+    video.addEventListener('play', () => sendState());
+    video.addEventListener('pause', () => sendState());
+    video.addEventListener('seeked', () => sendState());
+
+    function sendState() {
+      if (isRemoteAction) return;
+      socket.emit('player-control', {
+        currentTime: video.currentTime,
+        isPlaying: !video.paused
+      });
+    }
+
+    function changeVideo() {
+      const url = document.getElementById('videoUrl').value;
+      const title = document.getElementById('videoTitle').value || 'Без названия';
+      const season = document.getElementById('seasonNum').value;
+      const episode = document.getElementById('episodeNum').value;
+      const rating = document.getElementById('ratingInput').value;
+
+      if (!url) return alert('Пожалуйста, вставьте ссылку на видео!');
+
+      socket.emit('change-media', {
+        url: url,
+        title: title,
+        season: season,
+        episode: episode,
+        rating: rating
+      });
+    }
+
+    function updateMediaMeta(title, s, e) {
+      const titleText = title ? `${title} (S${s} E${e})` : `Сезон ${s}, Серия ${e}`;
+      document.getElementById('mediaTitle').innerText = titleText;
+    }
+
+    function renderHistory(list) {
+      const container = document.getElementById('history');
+      document.getElementById('historyCount').innerText = `${list.length} тайтлов`;
+
+      if (list.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: var(--text-gray); padding: 20px; font-size: 0.85rem;">Список просмотренного пока пуст</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(item => `
+        <div class="movie-card">
+          <div class="movie-poster-placeholder">🍿</div>
+          <div class="movie-details">
+            <div class="movie-title">${item.title}</div>
+            <div class="movie-meta">Сезон ${item.season}, Серия ${item.episode} • ${item.date}</div>
+          </div>
+          <div class="rating-tag">★ ${item.rating || '8.5'}</div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
